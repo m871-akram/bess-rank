@@ -1,53 +1,40 @@
 # bess-rank: learning to rank the hours for battery trading
 
-*For a battery, the order of the hours matters more than their prices.*
+A battery on the day-ahead market makes money by charging in the cheapest hours of tomorrow and
+selling in the most expensive ones. To plan that, it doesn't matter whether 18:00 costs 210 or
+230 €/MWh, only that it's one of the expensive hours. Price forecasts are usually trained and
+judged on RMSE though, which cares about the price level, and a model with a good RMSE can
+still get the order of two hours wrong. So I trained the same models two ways, to predict prices
+or to rank the hours of each day, and compared what a simulated 1 MW / 2 MWh battery on the
+German day-ahead market earns with each.
 
-- **Question.** Does training a model to rank the hours of each day, instead of predicting their
-  prices, earn more money for a simulated 1 MW / 2 MWh battery, German day-ahead market,
-  price-taker?
-- **Result.** Training XGBoost to rank the hours earned +667 €/MW/yr more than training it to
-  predict prices (+1.0%, 95% CI +285 to +1,036), closing 16% of the gap to perfect foresight.
-  Pre-registered, tested once on a locked year. For the BiLSTM, ranking made no detectable
-  difference.
-- **Accuracy is not value (exploratory).** Across 58 validation fits, how well a model orders the
-  hours of each day predicts its profit far better than its RMSE does (rank correlation with
-  profit +0.87 vs −0.59).
+**Result:** with XGBoost, ranking earned +667 € per MW per year more than predicting prices
+(+1.0%, 95% CI +285 to +1,036), closing 16% of the gap to perfect foresight. I pre-registered
+this test and ran it once on a locked year. For a BiLSTM, ranking made no detectable difference.
 
 ![Cumulative profit difference, rank minus price model, test year](results/figures/fig1_cumulative_difference.png)
 
-*Fig. 1. Extra profit of the ranked strategy over the price-model strategy, added up over the
-locked test year (2025-10-01 to 2026-09-30), per MW. Both strategies of a family use the same
-forecast values, only in a different order. XGBoost ends at +667 €/MW, the BiLSTM at −30 €/MW.*
-
-## The idea in one minute
-
-A battery on the day-ahead market earns money in a simple way: it charges in the cheapest hours
-of tomorrow and discharges in the most expensive ones. To plan that, it does not really need to
-know whether 18:00 will cost 210 or 230 €/MWh. It needs to know that 18:00 is one of the most
-expensive hours of the day.
-
-Price forecasts, though, are usually trained and judged on RMSE, which punishes errors in the
-price *level*. A model can have a good RMSE and still put two hours in the wrong order, and the
-order is what moves money. So I asked: if I train the same model to *rank* the hours of each day
-instead, does the battery earn more?
+*Fig. 1. Extra profit from ranking, added up over the test year (2025-10-01 to 2026-09-30).
+Both strategies of a pair use exactly the same forecast values, only in a different order. Most
+of the BiLSTM's drop in September is a single day (2026-09-14, −108 €).*
 
 ## How I tested it
 
-- **Data.** Public SMARD data (Bundesnetzagentur), Germany-Luxembourg, hourly: day-ahead prices,
-  the grid operators' forecasts of load, wind and solar, and actual load and residual load.
-  Training 2019-01-01 to 2024-09-30, validation the next year, test 2025-10-01 to 2026-09-30
-  (365 days). From 2025-10-01 the 15-minute prices are averaged to hours.
-- **No peeking at the future.** The plan for day D is fixed at 11:00 on D-1, one hour before the
-  auction closes. Each of the 42 features declares when its data become available, and a test
-  rebuilds the features of 43 days from only the data visible at that time and checks that
-  nothing changes.
-- **Four models (2×2).** XGBoost and a BiLSTM (bidirectional LSTM), each trained either to
-  predict prices (squared error) or to rank the hours of each day (a pairwise loss over every
-  pair of hours). Hyperparameters were chosen on the validation year by RMSE or within-day
-  Spearman ρ, never by profit; every model was refitted each test quarter with 3 seeds.
-- **A fair comparison.** A ranker outputs an order, not prices, so the "-rank" strategy hands
-  the price model's values for the day out in the ranker's order. Both strategies hold exactly the
-  same numbers, so any profit difference comes from the order alone. Toy example with 4 hours:
+- **Data:** public hourly SMARD data (Bundesnetzagentur) for Germany-Luxembourg: day-ahead
+  prices, the grid operators' load, wind and solar forecasts, and actual load. Training
+  2019-01 to 2024-09, validation the year after, test 2025-10-01 to 2026-09-30.
+- **No look-ahead:** the plan for day D is made at 11:00 on D-1, an hour before the auction
+  closes, and the 42 features only use data available by then (one caveat, see Limitations).
+  [Notebook 1](notebooks/01_data_and_features.ipynb) checks this by rebuilding the features of
+  all 2,830 days from what was visible at the time.
+- **Models:** XGBoost and a BiLSTM, each trained either to predict prices (squared error) or to
+  rank the hours of each day (pairwise loss). Hyperparameters were picked on the validation year
+  by RMSE or Spearman ρ, never by profit. In the test year every model was refitted each quarter
+  with 3 seeds.
+- **Fair comparison:** a ranker gives an order but no prices. So the ranked strategy takes the
+  price model's values for the day and hands them out in the ranker's order. Both strategies
+  then use the same numbers, and any profit difference comes from the order alone. A toy example
+  with 4 hours:
 
   | Hour | Actual price | Price model | Ranker's order (1 = cheapest) | Ranked vector |
   |---|---|---|---|---|
@@ -56,162 +43,142 @@ instead, does the battery earn more?
   | 3 | 40 | 55 | 2 | 45 |
   | 4 | 90 | 80 | 4 | 80 |
 
-  The price model swaps hours 2 and 3; the ranker gets them right, so the battery would sell in
-  hour 2 instead of hour 3.
-- **The battery.** Each day is planned by a small mixed-integer program (scipy/HiGHS): 88% round
-  trip, at most one full cycle per day, 50% charge at the start and end of each day, 10 €/MWh
-  degradation. The plan is made on the strategy's price vector and paid at the actual prices. As
-  a safety net, OR-Tools/SCIP solves every day again and the run stops if the solvers disagree
-  (beyond 1e-6 relative) or if any strategy beats perfect foresight.
-- **Pre-registration.** Before I saw a single test-year price, I wrote down the hypotheses, the
-  statistics, the decision rules and every setting in [PLAN.md §6](PLAN.md) and merged it (tag
-  `prereg`); until then the data checks on the test year only reported counts and pass/fail. The
-  code refuses to load test data unless `BESS_UNLOCK_TEST=1` is set and `PREREGISTRATION.lock`
-  holds a commit hash, and the test run refuses to start if the code differs from the locked
-  commit or to overwrite its results. The test ran once (tag `confirmatory-run`). This is how I
-  made sure I could not tune anything after seeing the answer.
-- **Error bars.** Neighbouring days are correlated, so resampling single days would make the
-  intervals too narrow. Every 95% CI comes from a moving-block bootstrap over the 365 test days
-  (7-day blocks, 10,000 resamples).
+  The price model swaps hours 2 and 3, the ranker doesn't, so the battery sells in hour 2
+  (60 €) instead of hour 3 (40 €).
+- **Battery:** each day is a small MILP solved with scipy/HiGHS: 88% round-trip efficiency, at
+  most one cycle a day, 10 €/MWh degradation cost. The plan is made on the forecast and paid at
+  the real prices. OR-Tools/SCIP solves every day again as a cross-check.
+- **Pre-registration:** before looking at any test-year price, I committed the hypotheses, the
+  decision rules and all settings (tag `prereg`). The code wouldn't load the test data without
+  that lock, and the test ran exactly once (tag `confirmatory-run`), so nothing could be tuned
+  after seeing the answer.
+- **Error bars:** neighbouring days are correlated, so the 95% CIs come from a moving-block
+  bootstrap over the 365 test days (7-day blocks, 10,000 resamples).
 
-## Results (test year, pre-registered)
+## Results (test year)
 
-| Strategy | Price vector the battery plans on | Profit (€/MW/yr) | Capture | RMSE (€/MWh) |
+| Strategy | The battery plans on | Profit (€/MW/yr) | Capture | RMSE (€/MWh) |
 |---|---|---|---|---|
-| S-perfect | actual prices (upper bound) | 73,181 | 100.0% | 0 |
-| S-naive-1d | prices of the day before | 60,390 | 82.5% | 47.34 |
-| S-naive-7d | prices of a week before | 57,936 | 79.2% | 57.46 |
-| S-xgb-reg | XGBoost price forecasts | 69,107 | 94.4% | 30.26 |
-| S-xgb-rank | the same values, in XGBoost-ranker order | 69,774 | 95.3% | 30.01 |
-| S-lstm-reg | BiLSTM price forecasts | 69,864 | 95.5% | 28.50 |
-| S-lstm-rank | the same values, in BiLSTM-ranker order | 69,834 | 95.4% | 28.38 |
+| S-perfect | the actual prices (upper bound) | 73,181 | 100.0% | 0 |
+| S-naive-1d | yesterday's prices | 60,390 | 82.5% | 47.34 |
+| S-naive-7d | last week's prices | 57,936 | 79.2% | 57.46 |
+| S-xgb-reg | XGBoost price forecast | 69,107 | 94.4% | 30.26 |
+| S-xgb-rank | same values, in the XGBoost ranker's order | 69,774 | 95.3% | 30.01 |
+| S-lstm-reg | BiLSTM price forecast | 69,864 | 95.5% | 28.50 |
+| S-lstm-rank | same values, in the BiLSTM ranker's order | 69,834 | 95.4% | 28.38 |
 
-Capture is the share of the perfect-foresight profit a strategy gets. The full table (VaR, ES,
-drawdown, hit rates) is in [`results/test_summary.md`](results/test_summary.md).
+Capture is the share of the perfect-foresight profit. The full table with risk metrics is in
+[notebook 4](notebooks/04_battery_and_results.ipynb), Part II.
 
-**The three pre-registered hypotheses:**
+| Pre-registered hypothesis | Result (95% CI) | Verdict |
+|---|---|---|
+| H1 (the main test): ranking earns more with XGBoost | +1.83 €/day (0.78 to 2.84) | supported |
+| H2: ranking keeps the RMSE within ±1% (±0.30 €/MWh) | −0.25 €/MWh (−0.37 to −0.14) | inconclusive |
+| H3: ranking earns more with the BiLSTM | −0.08 €/day (−1.19 to 1.03) | inconclusive |
 
-- **H1 (the main test): supported.** S-xgb-rank − S-xgb-reg = +1.83 €/day (95% CI 0.78 to 2.84),
-  i.e. +667 €/MW/year (+0.97%). Exploratory checks afterwards (not tests):
-  - the gain is positive in every quarter: +2.60, +0.76, +1.93 and +2.01 €/day;
-  - with both models' tree counts fixed to their validation values (no early stopping), the gain
-    is +1.30 €/day (0.36 to 2.36): about 0.5 €/day of the official effect came from unstable early
-    stopping, mostly XGB-reg's (fixing the trees raises S-xgb-reg by 0.69 €/day, S-xgb-rank by
-    0.15);
-  - caveat: the grid operators' wind and solar forecasts are only due by 18:00 on D-1, after the
-    12:00 auction. Without them both XGBoost strategies earn 5–6% less, and the gain from ranking
-    grows to +4.38 €/day (2.20 to 6.51).
-- **H2: inconclusive.** The ranked vector's RMSE was lower, not equal: −0.25 €/MWh (95% CI −0.37
-  to −0.14) against a ±0.30 €/MWh equivalence margin.
-- **H3: inconclusive.** No detectable difference for the BiLSTM: S-lstm-rank − S-lstm-reg =
-  −0.08 €/day (95% CI −1.19 to 1.03).
-- *Exploratory:* S-xgb-rank − S-lstm-reg = −0.25 €/day (95% CI −1.61 to 1.14). The BiLSTM price
-  model on its own already earns about as much as the XGBoost ranker.
+Checks I did afterwards (exploratory, not part of the test):
+
+- The XGBoost gain is positive in all four quarters.
+- About 0.5 €/day of it comes from unstable early stopping, mostly in the price model. With the
+  tree counts fixed the gain is +1.30 €/day (0.36 to 2.36), still above zero.
+- H2 is inconclusive on the good side: the ranked forecast's RMSE came out lower, and the CI
+  reaches past the −1% margin.
+- The BiLSTM price model already orders the hours almost as well as the XGBoost ranker, and earns
+  about as much (−0.25 €/day, CI −1.61 to 1.14), so a BiLSTM ranker had little left to fix.
 
 ![Example test day: prices and both schedules](results/figures/fig2_example_day.png)
 
-*Fig. 2. 2025-10-15, picked because it is the test day on which the two XGBoost strategies differ
-most (+90 €), so it is the extreme case, not a typical day (the average gain is +1.83 €/day). The
-price model put its highest values in the evening; the ranker put them on the morning peak, which
-was the real one, and the battery sold there. Over the year the two schedules differ on 294 of
-365 days: the ranked one earns more on 178 and less on 116.*
+*Fig. 2. 2025-10-15, the test day where the two XGBoost strategies differ the most (+90 €), so
+not a typical day. The price model expected the evening peak to be the highest, the ranker
+picked the morning peak, which was the real one, so the battery sold there. Over the year the
+two schedules differ on 294 of 365 days: the ranked one earns more on 178 and less on 116.*
+
+## Is RMSE the right thing to tune on? (exploratory)
 
 ![Accuracy vs value: RMSE and within-day Spearman rho against profit](results/figures/fig3_accuracy_vs_value.png)
 
-*Fig. 3. Validation year, 58 fits (every configuration and seed of the hyperparameter search).
-Profit against RMSE (left) and against the mean within-day Spearman ρ between forecast and
-actual prices (right). Triangles are rankers, shown through their reordered price vectors. It
-holds within each price model: within-day ρ +0.77 vs RMSE −0.36 for XGBoost, +0.50 vs −0.07 for
-the BiLSTM.*
+*Fig. 3. Validation year, all 58 fits of the hyperparameter search (triangles are rankers).
+Profit tracks the within-day order (ρ +0.87) better than the RMSE (−0.59).*
 
-## What else I found (exploratory)
+Most of that comes from the rankers sitting above the price models, though. The fairer
+comparison is among the XGBoost price models alone, and there it still holds: +0.77 for the
+order against −0.36 for RMSE. In the other three groups (8 to 21 fits each) neither measure is
+clearly ahead. So my takeaway is a modest one: when picking an XGBoost price model for a
+battery, look at an order metric and not just RMSE.
 
-These analyses came after the test and are not pre-registered. The details are in
-[VALIDATION.md](VALIDATION.md), which I wrote like a bank's model validation report.
+## Other findings (exploratory)
 
-- **Where the money is lost:** the order of the hours explains 7.6 of the 11.2 €/day S-xgb-reg
-  leaves on the table; the BiLSTM price model already orders the hours almost as well as the
-  XGBoost ranker, which is why ranking did not help it ([§7.2](VALIDATION.md#72-where-is-the-money-lost)).
-- **The BiLSTM's bad summer is mostly one day:** 2026-09-14 accounts for −108 € of the
-  Jul–Sep 2026 quarter's −134 € ([§7.2](VALIDATION.md#72-where-is-the-money-lost)).
-- **Drift:** price-level features shift a lot between training and test (PSI 1.05–1.72), the
-  within-day rank and profile features stay stable (0.00–0.07), and the ranker's top feature
-  shifts moderately (0.17) ([§6](VALIDATION.md#6-is-it-stable-over-time)).
-- **Conformal quantiles:** after calibration on the validation year, the 90% interval covers
-  88.6% of test hours (85.0% before) ([§7.4](VALIDATION.md#74-risk-aware-schedules-conformal-quantiles-and-cvar)).
-- **Risk-averse schedules, a negative result:** CVaR schedules lose 5–19% of mean profit without
-  improving the realized expected shortfall ([§7.4](VALIDATION.md#74-risk-aware-schedules-conformal-quantiles-and-cvar)).
+Done after the test, so no verdicts. Details in notebook 4, Part III, and in
+[notebook 2](notebooks/02_xgboost.ipynb) for drift and quantiles.
 
-## Running it on Databricks
+- Two thirds of the 11.2 €/day that S-xgb-reg leaves on the table comes from the order of the
+  hours (7.6 €/day), not the price levels. The ranker's better order wins back 1.9 €/day of it,
+  almost exactly the H1 gain.
+- The price-level features drift a lot between training and test (PSI 1.05 to 1.72), while the
+  within-day rank features stay stable (0.07 at most).
+- After conformal calibration on the validation year, the 90% price interval covers 88.6% of
+  test hours (85.0% before).
+- Risk-averse (CVaR) schedules lose 5 to 19% of mean profit without improving the realised
+  expected shortfall, so that one is a negative result.
 
-To check that the result does not depend on my machine, the official XGBoost test pipeline also
-runs as the Databricks job `bess-rank-pipeline` on serverless compute (Free Edition).
-`python -m bessrank.run pipeline` uploads one commit's code to the volume `workspace.bess.raw` and
-runs [`notebooks/01_pipeline.py`](notebooks/01_pipeline.py), a thin wrapper around
-[`bessrank.pipeline`](src/bessrank/pipeline.py) ([job definition](notebooks/bess-rank-pipeline.job.json)).
-The test lock applies there too.
+## Databricks
 
-- **Outputs:** four Delta tables in `workspace.bess`, each row tagged with the commit:
-  `gold_features` (8,760 rows), `gold_predictions` (8,760), `gold_schedules` (43,800) and
-  `gold_daily_profit` (1,825), plus 24 fit runs and a summary run in the MLflow experiment
-  `bess-rank`.
-- **Same answer:** run 967734030312010 (commit 4cd8d8a, 5.9 min in the notebook) reproduced all
-  24 fits' forecasts exactly (largest difference 0.0) and the daily profits within 2.3e-13 € on
-  all 365 days; H1 from the Databricks numbers is +1.83 €/day (95% CI 0.78 to 2.84)
-  ([details](results/databricks_pipeline.json)).
-- The BiLSTM stays local: it would need torch on serverless, and its refits took most of the
-  test run's 19 minutes, while Free Edition compute has daily quotas.
+To check that the result doesn't depend on my laptop, the official XGBoost test pipeline also
+ran as a Databricks job on serverless compute (Free Edition). It writes four Delta tables
+(features, predictions, schedules, daily profit) and logs all 24 fits to MLflow. It reproduced
+every forecast exactly, so H1 came out the same.
 
-## Reproduce
+That run used the project's old Python package. [Notebook 5](notebooks/05_databricks_pipeline.ipynb)
+is the same pipeline in one notebook; so far I've only run it locally, without its Spark and
+MLflow cells.
+
+## Running it
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate   # Python 3.11
 pip install -r requirements.txt
-python -m bessrank.run data      # rebuild data/ from the Databricks volume, or download from SMARD
-python -m bessrank.run qa        # data quality report (test period: counts and pass/fail only)
-python -m bessrank.run features  # feature table (train + validation; the test year stays locked)
-python -m bessrank.run tune xgb-reg   # validation-year search; also xgb-rank, lstm-reg, lstm-rank
-python -m bessrank.run validate  # validation-year strategies and the table of every configuration
-pytest
+jupyter lab        # run notebooks 01 to 04 in order, about an hour on a laptop
 ```
 
-The test year is locked: test data load only when `BESS_UNLOCK_TEST=1` is set and
-`PREREGISTRATION.lock` holds a commit hash (the committed one is the pre-registration merge,
-517478e).
+| Notebook | What it does | Run time |
+|---|---|---|
+| [`01_data_and_features`](notebooks/01_data_and_features.ipynb) | downloads the SMARD data, checks it, builds the 42 features, tests for look-ahead | 6 min (5 of them the download) |
+| [`02_xgboost`](notebooks/02_xgboost.ipynb) | both XGBoost models: search, test-year forecasts, variants, SHAP, drift, quantiles | 12 min |
+| [`03_bilstm`](notebooks/03_bilstm.ipynb) | both BiLSTM models: search and test-year forecasts | 31 min |
+| [`04_battery_and_results`](notebooks/04_battery_and_results.ipynb) | the battery, the strategies, the validation and test years (H1 to H3), the exploratory analyses | 4 min |
+| [`05_databricks_pipeline`](notebooks/05_databricks_pipeline.ipynb) | the XGBoost test pipeline as one Databricks notebook | 5 min locally |
 
-```bash
-BESS_UNLOCK_TEST=1 python -m bessrank.run explore forecasts       # refit all 48 test models, compare
-BESS_UNLOCK_TEST=1 python -m bessrank.run explore xgb-variants    # no-TSO and fixed-tree refits
-BESS_UNLOCK_TEST=1 python -m bessrank.run explore analyses        # the VALIDATION.md analyses
-BESS_UNLOCK_TEST=1 python -m bessrank.run explore conformal-cvar  # conformal quantiles and CVaR
-BESS_UNLOCK_TEST=1 python -m bessrank.run report                  # the three figures above
-```
-
-A fresh machine reproduced all 48 test fits and the daily profits to within 2.3e-13 €. The exact
-code of the test run is at tag `confirmatory-run`; package versions, the SMARD download time and
-the commit of every stage are in [`results/provenance.json`](results/provenance.json).
+On Linux with the versions in `requirements.txt` (the official setup) a re-run is exact: a fresh
+machine reproduced all 48 test fits. On other platforms XGBoost draws its random samples
+differently, so every fit acts like a fit with another seed. The committed notebooks ran on a
+Mac: the data and the model-free strategies match the official run exactly, H1 comes out at
++1.34 €/day (0.43 to 2.28), still supported, H3 stays inconclusive and H2 even passes. The
+official verdicts stand, but it's a good reminder that the CIs only cover which days were
+sampled, not the randomness of training.
 
 ## Limitations
 
-- It is a simulation: a 1 MW / 2 MWh price-taker battery with a linear degradation cost, whose
-  plans are assumed to clear, on the day-ahead market only (no intraday or balancing revenue, no
-  fees or grid charges).
-- The grid operators' wind and solar forecasts may not be available at 11:00 on D-1. They stand
-  in for the vendor forecasts a trader would buy; without them the two XGBoost strategies earn
-  5–6% less (the BiLSTM was not re-tested).
+- It's a simulation: a 1 MW / 2 MWh price-taker battery whose bids are assumed to clear,
+  day-ahead market only (no intraday or balancing revenue, no fees), linear degradation cost.
+- The grid operators' wind and solar forecasts are only due by 18:00 on D-1, after the auction.
+  I use them as a stand-in for the vendor forecasts a trader would buy. Without them both XGBoost
+  strategies earn 5 to 6% less, but the gain from ranking actually grows, to +4.38 €/day (2.20
+  to 6.51). The BiLSTM wasn't re-tested without them.
 - No fuel or carbon prices; lagged prices carry the price level.
-- 15-minute prices from 2025-10-01 are averaged to hours.
+- Since 2025-10-01 the market clears in 15-minute steps; I average them to hours.
 - One market and one test year.
 
 ## Repository
 
-- [`VALIDATION.md`](VALIDATION.md): model validation report and every exploratory analysis.
-- [`src/bessrank/`](src/bessrank/): one module per stage; [`tests/`](tests/): the test suite.
-- [`results/`](results/): committed results (no SMARD data); [`results/explore/`](results/explore/)
-  holds the exploratory tables and figures.
+- [`notebooks/`](notebooks/): the whole pipeline, in five notebooks.
+- [`results/`](results/): the official run's numbers in `official_run.json` and
+  `official_daily_profit.csv`, with package versions and commits under `provenance`, plus the
+  three figures. The notebooks only read it, to compare against the official run. No SMARD data
+  is stored; notebook 1 downloads it.
+- The Python package, CLI and tests that produced the official run are in the git history: tag
+  `confirmatory-run` is the exact code of the test run, and c7feae1 is the last commit before the
+  switch to notebooks.
 
 ---
 
 Data: Bundesnetzagentur | SMARD.de
-
-Code: [MIT License](LICENSE).

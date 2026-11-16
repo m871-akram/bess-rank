@@ -1,26 +1,10 @@
-# Data is never committed (SMARD licensing, RULES.md rule 9)
 data/
 *.parquet
-
-# Local environments and secrets
 .venv/
 .env
-
-# MLflow local runs
-mlruns/
-
-# Python and OS clutter
+.ipynb_checkpoints/
+.idea/
+.vscode/
 __pycache__/
 *.pyc
-*.egg-info/
-.pytest_cache/
 .DS_Store
-
-# The pre-registration lock must stay tracked
-!PREREGISTRATION.lock
-
-# Background job logs (session-local)
-logs/
-
-PLAN.md
-RULES.md
