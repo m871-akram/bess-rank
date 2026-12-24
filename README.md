@@ -154,13 +154,18 @@ On a Mac, XGBoost also needs `brew install libomp`.
 | [`04_battery_and_results`](notebooks/04_battery_and_results.ipynb) | the battery, the strategies, the validation and test years (H1 to H3), the exploratory analyses | 4 min |
 | [`05_databricks_pipeline`](notebooks/05_databricks_pipeline.ipynb) | the XGBoost test pipeline as one Databricks notebook | 5 min locally |
 
-On Linux with the versions in `requirements.txt` (the official setup) a re-run is exact: a fresh
-machine reproduced all 48 test fits. On other platforms XGBoost draws its random samples
-differently, so every fit acts like a fit with another seed. The committed notebooks ran on a
-Mac: the data and the model-free strategies match the official run exactly, H1 comes out at
-+1.34 €/day (0.43 to 2.28), still supported, H3 stays inconclusive and H2 even passes. The
-official verdicts stand, but it's a good reminder that the CIs only cover which days were
-sampled, not the randomness of training.
+On Linux with the versions in `requirements.txt` (the official setup) a re-run on the same data
+is exact: a fresh machine reproduced all 48 test fits. On other platforms XGBoost draws its
+random samples differently, so every fit acts like a fit with another seed. The committed
+notebooks ran on a Mac: the prices and the model-free strategies match the official run exactly,
+H1 comes out at +1.34 €/day (0.43 to 2.28), still supported, H3 stays inconclusive and H2 even
+passes. The official verdicts stand, but it's a good reminder that the CIs only cover which days
+were sampled, not the randomness of training.
+
+A download from 23 December 2026 gives H1 +1.38 €/day (0.48 to 2.31) on my Mac instead of
++1.34, because SMARD has revised the actual load of September 2026. H1 is still supported.
+Notebook 1 compares the monthly totals with my download of 11 November 2026 and prints which
+months changed.
 
 ## Limitations
 
@@ -176,11 +181,12 @@ sampled, not the randomness of training.
 
 ## Repository
 
-- [`notebooks/`](notebooks/): the whole pipeline, in five notebooks.
+- [`notebooks/`](notebooks/): the whole pipeline, in five notebooks, and
+  `smard_monthly_sums.csv`, the monthly totals of the SMARD data they ran on.
 - [`results/`](results/): the official run's numbers in `official_run.json` and
   `official_daily_profit.csv`, with package versions and commits under `provenance`, plus the
-  three figures. The notebooks only read it, to compare against the official run. No SMARD data
-  is stored; notebook 1 downloads it.
+  three figures. The notebooks only read it, to compare against the official run. Apart from the
+  monthly totals no SMARD data is stored; notebook 1 downloads it.
 - The Python package, CLI and tests that produced the official run are in the git history: tag
   `confirmatory-run` is the exact code of the test run, and c7feae1 is the last commit before the
   switch to notebooks.
