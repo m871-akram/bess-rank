@@ -84,7 +84,7 @@ Checks I did afterwards (exploratory, not part of the test):
 - H2 is inconclusive on the good side: the ranked forecast's RMSE came out lower, and the CI
   reaches past the −1% margin.
 - The BiLSTM price model already orders the hours almost as well as the XGBoost ranker, and earns
-  about as much (−0.25 €/day, CI −1.61 to 1.14), so a BiLSTM ranker had little left to fix.
+  about as much (+0.25 €/day, CI −1.14 to 1.61), so a BiLSTM ranker had little left to fix.
 
 ![Example test day: prices and both schedules](results/figures/fig2_example_day.png)
 
