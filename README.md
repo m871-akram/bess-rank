@@ -117,9 +117,10 @@ Done after the test, so no verdicts. Details in notebook 4, Part III, and in
 - Two thirds of the 11.2 €/day that S-xgb-reg leaves on the table comes from the order of the
   hours (7.6 €/day), not the price levels. The ranker's better order wins back 1.9 €/day of it,
   almost exactly the H1 gain.
-- The price-level features drift a lot between training and test (PSI 1.05 to 1.72), the
-  residual-load features moderately (0.15 to 0.17). The within-day ranks show 0.00, but they
-  can't drift by construction.
+- Among the ten most important features, the price levels drift a lot between training and test
+  (PSI 1.05 to 1.72), the residual load forecast and its deviation from the day's mean only
+  moderately (0.15 and 0.17). The within-day ranks show 0.00, but they can't drift by
+  construction.
 - After conformal calibration on the validation year, the 90% price interval covers 88.6% of
   test hours (85.0% before).
 - Risk-averse (CVaR) schedules lose 5 to 19% of mean profit without improving the realised
@@ -163,9 +164,9 @@ passes. The official verdicts stand, but it's a good reminder that the CIs only 
 were sampled, not the randomness of training.
 
 A download from 23 December 2026 gives H1 +1.38 €/day (0.48 to 2.31) on my Mac instead of
-+1.34, because SMARD has revised the actual load of September 2026. H1 is still supported.
-Notebook 1 compares the monthly totals with my download of 11 November 2026 and prints which
-months changed.
++1.34, because SMARD has revised the actual load and residual load of September 2026. H1 is
+still supported. Notebook 1 compares the monthly totals with my download of 11 November 2026
+and prints which months changed.
 
 ## Limitations
 
