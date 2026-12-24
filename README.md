@@ -39,12 +39,12 @@ of the BiLSTM's drop in September is a single day (2026-09-14, −108 €).*
   | Hour | Actual price | Price model | Ranker's order (1 = cheapest) | Ranked vector |
   |---|---|---|---|---|
   | 1 | 20 | 30 | 1 | 30 |
-  | 2 | 60 | 45 | 3 | 55 |
-  | 3 | 40 | 55 | 2 | 45 |
-  | 4 | 90 | 80 | 4 | 80 |
+  | 2 | 90 | 55 | 4 | 80 |
+  | 3 | 60 | 80 | 3 | 55 |
+  | 4 | 40 | 45 | 2 | 45 |
 
   The price model swaps hours 2 and 3, the ranker doesn't, so the battery sells in hour 2
-  (60 €) instead of hour 3 (40 €).
+  (90 €) instead of hour 3 (60 €).
 - **Battery:** each day is a small MILP solved with scipy/HiGHS: 88% round-trip efficiency, at
   most one cycle a day, 10 €/MWh degradation cost. The plan is made on the forecast and paid at
   the real prices. OR-Tools/SCIP solves every day again as a cross-check.
