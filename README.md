@@ -39,19 +39,22 @@ of the BiLSTM's drop in September is a single day (2026-09-14, −108 €).*
   | Hour | Actual price | Price model | Ranker's order (1 = cheapest) | Ranked vector |
   |---|---|---|---|---|
   | 1 | 20 | 30 | 1 | 30 |
-  | 2 | 60 | 45 | 3 | 55 |
-  | 3 | 40 | 55 | 2 | 45 |
-  | 4 | 90 | 80 | 4 | 80 |
+  | 2 | 90 | 55 | 4 | 80 |
+  | 3 | 60 | 80 | 3 | 55 |
+  | 4 | 40 | 45 | 2 | 45 |
 
   The price model swaps hours 2 and 3, the ranker doesn't, so the battery sells in hour 2
-  (60 €) instead of hour 3 (40 €).
+  (90 €) instead of hour 3 (60 €).
 - **Battery:** each day is a small MILP solved with scipy/HiGHS: 88% round-trip efficiency, at
   most one cycle a day, 10 €/MWh degradation cost. The plan is made on the forecast and paid at
   the real prices. OR-Tools/SCIP solves every day again as a cross-check.
 - **Pre-registration:** before looking at any test-year price, I committed the hypotheses, the
   decision rules and all settings (tag `prereg`). The code wouldn't load the test data without
   that lock, and the test ran exactly once (tag `confirmatory-run`), so nothing could be tuned
-  after seeing the answer.
+  after seeing the answer. GitHub shows the order: [PR #2](https://github.com/m871-akram/bess-rank/pull/2)
+  with the hypotheses was merged at 08:50 UTC on 2026-10-05, and
+  [PR #3](https://github.com/m871-akram/bess-rank/pull/3) with the results was opened at 09:12.
+  I added the two tags later that day.
 - **Error bars:** neighbouring days are correlated, so the 95% CIs come from a moving-block
   bootstrap over the 365 test days (7-day blocks, 10,000 resamples).
 
@@ -84,7 +87,7 @@ Checks I did afterwards (exploratory, not part of the test):
 - H2 is inconclusive on the good side: the ranked forecast's RMSE came out lower, and the CI
   reaches past the −1% margin.
 - The BiLSTM price model already orders the hours almost as well as the XGBoost ranker, and earns
-  about as much (−0.25 €/day, CI −1.61 to 1.14), so a BiLSTM ranker had little left to fix.
+  about as much (+0.25 €/day, CI −1.14 to 1.61), so a BiLSTM ranker had little left to fix.
 
 ![Example test day: prices and both schedules](results/figures/fig2_example_day.png)
 
@@ -114,8 +117,10 @@ Done after the test, so no verdicts. Details in notebook 4, Part III, and in
 - Two thirds of the 11.2 €/day that S-xgb-reg leaves on the table comes from the order of the
   hours (7.6 €/day), not the price levels. The ranker's better order wins back 1.9 €/day of it,
   almost exactly the H1 gain.
-- The price-level features drift a lot between training and test (PSI 1.05 to 1.72), while the
-  within-day rank features stay stable (0.07 at most).
+- Among the ten most important features, the price levels drift a lot between training and test
+  (PSI 1.05 to 1.72), the residual load forecast and its deviation from the day's mean only
+  moderately (0.15 and 0.17). The within-day ranks show 0.00, but they can't drift by
+  construction.
 - After conformal calibration on the validation year, the 90% price interval covers 88.6% of
   test hours (85.0% before).
 - Risk-averse (CVaR) schedules lose 5 to 19% of mean profit without improving the realised
@@ -140,6 +145,8 @@ pip install -r requirements.txt
 jupyter lab        # run notebooks 01 to 04 in order, about an hour on a laptop
 ```
 
+On a Mac, XGBoost also needs `brew install libomp`.
+
 | Notebook | What it does | Run time |
 |---|---|---|
 | [`01_data_and_features`](notebooks/01_data_and_features.ipynb) | downloads the SMARD data, checks it, builds the 42 features, tests for look-ahead | 6 min (5 of them the download) |
@@ -148,13 +155,18 @@ jupyter lab        # run notebooks 01 to 04 in order, about an hour on a laptop
 | [`04_battery_and_results`](notebooks/04_battery_and_results.ipynb) | the battery, the strategies, the validation and test years (H1 to H3), the exploratory analyses | 4 min |
 | [`05_databricks_pipeline`](notebooks/05_databricks_pipeline.ipynb) | the XGBoost test pipeline as one Databricks notebook | 5 min locally |
 
-On Linux with the versions in `requirements.txt` (the official setup) a re-run is exact: a fresh
-machine reproduced all 48 test fits. On other platforms XGBoost draws its random samples
-differently, so every fit acts like a fit with another seed. The committed notebooks ran on a
-Mac: the data and the model-free strategies match the official run exactly, H1 comes out at
-+1.34 €/day (0.43 to 2.28), still supported, H3 stays inconclusive and H2 even passes. The
-official verdicts stand, but it's a good reminder that the CIs only cover which days were
-sampled, not the randomness of training.
+On Linux with the versions in `requirements.txt` (the official setup) a re-run on the same data
+is exact: a fresh machine reproduced all 48 test fits. On other platforms XGBoost draws its
+random samples differently, so every fit acts like a fit with another seed. The committed
+notebooks ran on a Mac: the prices and the model-free strategies match the official run exactly,
+H1 comes out at +1.34 €/day (0.43 to 2.28), still supported, H3 stays inconclusive and H2 even
+passes. The official verdicts stand, but it's a good reminder that the CIs only cover which days
+were sampled, not the randomness of training.
+
+A download from 23 December 2026 gives H1 +1.38 €/day (0.48 to 2.31) on my Mac instead of
++1.34, because SMARD has revised the actual load and residual load of September 2026. H1 is
+still supported. Notebook 1 compares the monthly totals with my download of 11 November 2026
+and prints which months changed.
 
 ## Limitations
 
@@ -170,11 +182,12 @@ sampled, not the randomness of training.
 
 ## Repository
 
-- [`notebooks/`](notebooks/): the whole pipeline, in five notebooks.
+- [`notebooks/`](notebooks/): the whole pipeline, in five notebooks, and
+  `smard_monthly_sums.csv`, the monthly totals of the SMARD data they ran on.
 - [`results/`](results/): the official run's numbers in `official_run.json` and
   `official_daily_profit.csv`, with package versions and commits under `provenance`, plus the
-  three figures. The notebooks only read it, to compare against the official run. No SMARD data
-  is stored; notebook 1 downloads it.
+  three figures. The notebooks only read it, to compare against the official run. Apart from the
+  monthly totals no SMARD data is stored; notebook 1 downloads it.
 - The Python package, CLI and tests that produced the official run are in the git history: tag
   `confirmatory-run` is the exact code of the test run, and c7feae1 is the last commit before the
   switch to notebooks.
