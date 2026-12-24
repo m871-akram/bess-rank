@@ -51,7 +51,10 @@ of the BiLSTM's drop in September is a single day (2026-09-14, −108 €).*
 - **Pre-registration:** before looking at any test-year price, I committed the hypotheses, the
   decision rules and all settings (tag `prereg`). The code wouldn't load the test data without
   that lock, and the test ran exactly once (tag `confirmatory-run`), so nothing could be tuned
-  after seeing the answer.
+  after seeing the answer. GitHub shows the order: [PR #2](https://github.com/m871-akram/bess-rank/pull/2)
+  with the hypotheses was merged at 08:50 UTC on 2026-10-05, and
+  [PR #3](https://github.com/m871-akram/bess-rank/pull/3) with the results was opened at 09:12.
+  I added the two tags later that day.
 - **Error bars:** neighbouring days are correlated, so the 95% CIs come from a moving-block
   bootstrap over the 365 test days (7-day blocks, 10,000 resamples).
 
@@ -114,8 +117,9 @@ Done after the test, so no verdicts. Details in notebook 4, Part III, and in
 - Two thirds of the 11.2 €/day that S-xgb-reg leaves on the table comes from the order of the
   hours (7.6 €/day), not the price levels. The ranker's better order wins back 1.9 €/day of it,
   almost exactly the H1 gain.
-- The price-level features drift a lot between training and test (PSI 1.05 to 1.72), while the
-  within-day rank features stay stable (0.07 at most).
+- The price-level features drift a lot between training and test (PSI 1.05 to 1.72), the
+  residual-load features moderately (0.15 to 0.17). The within-day ranks show 0.00, but they
+  can't drift by construction.
 - After conformal calibration on the validation year, the 90% price interval covers 88.6% of
   test hours (85.0% before).
 - Risk-averse (CVaR) schedules lose 5 to 19% of mean profit without improving the realised
@@ -139,6 +143,8 @@ python -m venv .venv && source .venv/bin/activate   # Python 3.11
 pip install -r requirements.txt
 jupyter lab        # run notebooks 01 to 04 in order, about an hour on a laptop
 ```
+
+On a Mac, XGBoost also needs `brew install libomp`.
 
 | Notebook | What it does | Run time |
 |---|---|---|
