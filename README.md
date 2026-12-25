@@ -134,8 +134,10 @@ ran as a Databricks job on serverless compute (Free Edition). It writes four Del
 every forecast exactly, so H1 came out the same.
 
 That run used the project's old Python package. [Notebook 5](notebooks/05_databricks_pipeline.ipynb)
-is the same pipeline in one notebook; so far I've only run it locally, without its Spark and
-MLflow cells.
+is the same pipeline in one notebook. I ran it on Databricks on 25 December 2026, with newer
+data: all 24 fits have the same number of trees and the forecasts are identical up to 2 July 2026.
+After that they differ, because SMARD had revised past loads in between, and H1 comes out at
++1.72 €/day (0.70 to 2.70).
 
 ## Running it
 
@@ -153,7 +155,7 @@ On a Mac, XGBoost also needs `brew install libomp`.
 | [`02_xgboost`](notebooks/02_xgboost.ipynb) | both XGBoost models: search, test-year forecasts, variants, SHAP, drift, quantiles | 12 min |
 | [`03_bilstm`](notebooks/03_bilstm.ipynb) | both BiLSTM models: search and test-year forecasts | 31 min |
 | [`04_battery_and_results`](notebooks/04_battery_and_results.ipynb) | the battery, the strategies, the validation and test years (H1 to H3), the exploratory analyses | 4 min |
-| [`05_databricks_pipeline`](notebooks/05_databricks_pipeline.ipynb) | the XGBoost test pipeline as one Databricks notebook | 5 min locally |
+| [`05_databricks_pipeline`](notebooks/05_databricks_pipeline.ipynb) | the XGBoost test pipeline as one Databricks notebook | 5 min locally, 6 min on Databricks |
 
 On Linux with the versions in `requirements.txt` (the official setup) a re-run on the same data
 is exact: a fresh machine reproduced all 48 test fits. On other platforms XGBoost draws its
@@ -163,10 +165,12 @@ H1 comes out at +1.34 €/day (0.43 to 2.28), still supported, H3 stays inconclu
 passes. The official verdicts stand, but it's a good reminder that the CIs only cover which days
 were sampled, not the randomness of training.
 
-A download from 23 December 2026 gives H1 +1.38 €/day (0.48 to 2.31) on my Mac instead of
-+1.34, because SMARD has revised the actual load and residual load of September 2026. H1 is
-still supported. Notebook 1 compares the monthly totals with my download of 11 November 2026
-and prints which months changed.
+SMARD also revises old values. The committed notebooks use a download from 11 November 2026, and
+since the official one (5 October) the actual load of July and August and the residual load of
+July to September had changed. That costs H1 0.11 €/day on Databricks (see above) and less than
+0.01 on my Mac. A download from 23 December, after a revision of September's loads, gives
++1.38 €/day (0.48 to 2.31) on the Mac instead of +1.34. H1 is supported every time. Notebook 1
+compares the monthly totals with the November download and prints which months changed.
 
 ## Limitations
 
